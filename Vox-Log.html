@@ -147,7 +147,7 @@ function add(kind,text,t){
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let rec=null;
 if(SR){
-  rec=new SR();rec.continuous=true;rec.interimResults=true;rec.lang='en-CA';
+  rec=new SR();rec.continuous=false;rec.interimResults=true;rec.lang='en-CA';
   rec.onresult=e=>{
     let interim='';
     for(let i=e.resultIndex;i<e.results.length;i++){
