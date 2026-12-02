@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VOX Time Log</title>
+<meta name="theme-color" content="#0f3b3a">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f5,#0c1414);--sheet:light-dark(#fff,#132020);--ink:light-dark(#142020,#e8efee);--mut:light-dark(#5b6b6a,#9fb2b0);--line:light-dark(#dfe6e5,#24393a);--teal:#0f3b3a;--acc:#ff6f59;--ok:#2f8f6b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:var(--teal);color:#fff;padding:20px max(5vw,16px) 22px}
+h1{margin:0;font-size:24px;line-height:1.1}
+#clock{font-size:15px;color:#cfe3e1;font-variant-numeric:tabular-nums}
+#status{display:flex;align-items:center;gap:12px;margin-top:12px;font-size:18px;font-weight:600}
+#dot{width:16px;height:16px;border-radius:50%;background:#6c8786;flex:none}
+.on #dot{background:var(--acc)}
+#heard{margin-top:6px;min-height:1.5em;color:#cfe3e1;font-size:15px}
+main{max-width:660px;margin:0 auto;padding:16px max(4vw,12px) 40px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+button{font:inherit;font-weight:600;min-height:48px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--sheet);color:var(--ink);cursor:pointer}
+button.pri{background:var(--ok);border-color:var(--ok);color:#fff;flex:1}
+button.end{background:var(--acc);border-color:var(--acc);color:#fff;flex:1}
+button.sm{min-height:40px;padding:0 12px;font-size:14px}
+button.link{border:0;background:none;color:var(--mut);min-height:40px;padding:0 8px;font-size:14px}
+button.danger{color:var(--acc)}
+[hidden]{display:none!important}
+input{font:inherit;font-size:16px;min-height:48px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--sheet);color:var(--ink)}
+.add{display:grid;grid-template-columns:minmax(0,1fr) 8.6em auto;gap:8px;margin-bottom:16px}
+.sheet{background:var(--sheet);border:1px solid var(--line);border-radius:14px;padding:6px 16px;margin-bottom:12px}
+.sheet h2{font-size:15px;color:var(--mut);margin:10px 0 4px;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+ol{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:6.4em minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+li:first-child{border-top:0}
+.t{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.d{font-size:17px;overflow-wrap:anywhere}
+.d small{display:block;color:var(--mut);font-size:13px}
+.acts{display:flex;gap:2px}
+li.ed{grid-template-columns:minmax(0,1fr)}
+.edf{display:grid;grid-template-columns:minmax(0,1fr) 8.6em;gap:8px}
+.edb{display:flex;gap:8px;margin-top:8px}
+.empty{color:var(--mut);padding:16px 0}
+.help{color:var(--mut);font-size:14px;margin:6px 0 18px}
+#msg{color:var(--acc);font-weight:600;min-height:1.4em;margin:0 0 8px}
+h3{font-size:17px;margin:24px 0 10px}
+.ptitle{color:var(--ink);font-weight:700;font-size:16px}
+</style>
+</head>
+<body>
+<header id="hdr">
+  <h1>VOX Time Log</h1>
+  <div id="clock"></div>
+  <div id="status"><span id="dot"></span><span id="stxt">Not listening</span></div>
+  <div id="heard"></div>
+</header>
+<main>
+  <p id="msg"></p>
+  <div class="row">
+    <button class="pri" id="startBtn">Start session</button>
+    <button class="end" id="endBtn" hidden>End session</button>
+    <button id="micBtn">Turn on listening</button>
+  </div>
+  <p class="help">Say "Start session", "Flag… called George", "End session". Keep this page open.</p>
+  <form class="add" id="addForm">
+    <input id="atext" placeholder="Add an entry…" autocomplete="off">
+    <input id="atime" type="time" step="1">
+    <button type="submit">Add</button>
+  </form>
+  <div class="sheet">
+    <h2><span id="sessTitle">Current session</span>
+      <span>
+        <button class="link" id="copyBtn">Copy</button>
+        <button class="link" id="dlBtn">Download</button>
+        <button class="link danger" id="delCur">Delete session</button>
+      </span>
+    </h2>
+    <ol id="log"></ol>
+  </div>
+  <h3>Past sessions</h3>
+  <div id="past"></div>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,'0');
+const hms=d=>pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const day=d=>MON[d.getMonth()]+' '+d.getDate()+', '+d.getFullYear();
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+let S={cur:null,past:[]};
+try{const raw=localStorage.getItem('voxlog2');if(raw)S=JSON.parse(raw)}catch(e){}
+const save=()=>{try{localStorage.setItem('voxlog2',JSON.stringify(S))}catch(e){}};
+let listening=false,pendingFlag=null,wake=null,editing=null;
+const order={start:0,flag:1,end:2};
+const sorted=s=>s.entries.slice().sort((a,b)=>a.t-b.t||order[a.kind]-order[b.kind]);
+const findSess=id=>S.cur&&S.cur.id===id?S.cur:S.past.find(p=>p.id===id);
+const startOf=s=>{const e=s.entries.find(x=>x.kind==='start')||sorted(s)[0];return e?new Date(e.t):new Date()};
+const label=e=>e.kind==='start'?'Start':e.kind==='end'?'End':e.text;
+function textOf(s){
+  return sorted(s).map(e=>{
+    const d=new Date(e.t);
+    return e.kind==='start'?'Start: '+day(d)+' at '+hms(d):label(e)+': '+hms(d);
+  }).join('\n');
+}
+function entriesHTML(s){
+  const list=sorted(s);
+  if(!list.length)return '<li class="empty" style="display:block">No entries.</li>';
+  return list.map(e=>{
+    const d=new Date(e.t);
+    if(editing&&editing.sid===s.id&&editing.eid===e.id){
+      return `<li class="ed"><div class="edf">
+        <input data-f="text" value="${esc(label(e))}" ${e.kind!=='flag'?'disabled':''}>
+        <input data-f="time" type="time" step="1" value="${hms(d)}"></div>
+        <div class="edb"><button class="sm pri" data-a="save" data-s="${s.id}" data-e="${e.id}">Save</button>
+        <button class="sm" data-a="cancel">Cancel</button></div></li>`;
+    }
+    const sub=e.kind==='start'?`<small>${day(d)}</small>`:'';
+    return `<li><span class="t">${hms(d)}</span><span class="d">${esc(label(e))}${sub}</span>
+      <span class="acts"><button class="link" data-a="edit" data-s="${s.id}" data-e="${e.id}">Edit</button>
+      <button class="link danger" data-a="del" data-s="${s.id}" data-e="${e.id}">✕</button></span></li>`;
+  }).join('');
+}
+function render(){
+  const c=S.cur,open=c&&!c.ended;
+  $('startBtn').hidden=!!open;
+  $('endBtn').hidden=!open;
+  $('micBtn').textContent=listening?'Pause listening':'Turn on listening';
+  $('hdr').classList.toggle('on',listening);
+  $('stxt').textContent=listening?(open?'Listening — say "Flag…"':'Listening — say "Start session"'):(open?'Session running · not listening':'Not listening');
+  $('sessTitle').textContent=c?(open?'Current session — ':'Last session — ')+day(startOf(c)):'Current session';
+  $('copyBtn').hidden=$('dlBtn').hidden=$('delCur').hidden=!c;
+  $('log').innerHTML=c?entriesHTML(c):'<li class="empty" style="display:block">Tap Start session when ready.</li>';
+  $('past').innerHTML=S.past.length?S.past.slice().reverse().map(p=>`<div class="sheet"><h2><span class="ptitle">${esc(day(startOf(p)))}</span>
+    <span><button class="link" data-a="copyp" data-s="${p.id}">Copy</button>
+    <button class="link" data-a="dlp" data-s="${p.id}">Download</button>
+    <button class="link danger" data-a="delsess" data-s="${p.id}">Delete session</button></span></h2>
+    <ol>${entriesHTML(p)}</ol></div>`).join(''):'<p class="empty">None yet.</p>';
+}
+function flash(m){$('msg').textContent=m;clearTimeout(flash.t);flash.t=setTimeout(()=>$('msg').textContent='',6000)}
+function add(kind,text,t){
+  if(!S.cur||S.cur.ended)return false;
+  S.cur.entries.push({id:uid(),kind,text:text||'',t:t||Date.now()});
+  save();render();return true;
+}
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null;
+if(SR){
+  rec=new SR();rec.continuous=true;rec.interimResults=true;rec.lang='en-CA';
+  rec.onresult=e=>{
+    let interim='';
+    for(let i=e.resultIndex;i<e.results.length;i++){
+      const r=e.results[i],tx=r[0].transcript.trim();
+      if(r.isFinal)handle(tx,Date.now());else interim+=tx+' ';
+    }
+    $('heard').textContent=interim?'Hearing: '+interim:'';
+  };
+  rec.onerror=e=>{
+    if(e.error==='not-allowed'||e.error==='service-not-allowed'){listening=false;flash('Microphone blocked. Allow the microphone for this site in Chrome settings.');render()}
+    else if(e.error!=='no-speech'&&e.error!=='aborted')flash('Voice error: '+e.error);
+  };
+  rec.onend=()=>{if(listening&&!document.hidden)setTimeout(()=>{try{rec.start()}catch(x){}},300)};
+}
+function handle(txt,now){
+  const low=txt.toLowerCase();
+  if(/\b(start|begin) (the |a )?(session|log|timer)\b/.test(low)){
+    if(S.cur&&!S.cur.ended)flash('A session is already running.');else startSession();
+    return;
+  }
+  if(/\b(end|stop) (the )?(session|log|timer)\b/.test(low)){endSession();return}
+  const m=txt.match(/\b(flag|flagged|flags|flack)\b[\s,.:;!-]*(.*)$/i);
+  if(m){
+    if(!S.cur||S.cur.ended){flash('Start a session first — say "Start session".');return}
+    const desc=m[2].replace(/^[\s,.:;-]+|[\s.]+$/g,'');
+    if(desc){add('flag',cap(desc),now);flash('Logged: '+cap(desc));pendingFlag=null}
+    else{pendingFlag=now;flash('Flag heard — say what it is…')}
+    return;
+  }
+  if(pendingFlag&&now-pendingFlag<15000&&S.cur&&!S.cur.ended){add('flag',cap(txt),pendingFlag);flash('Logged: '+cap(txt));pendingFlag=null}
+}
+function listen(on){
+  listening=on;
+  if(!rec){if(on)flash('Voice needs Chrome on Android (or desktop Chrome/Edge).');listening=false}
+  else if(on){try{rec.start()}catch(x){}}
+  else{try{rec.stop()}catch(x){}}
+  keepAwake(listening||!!(S.cur&&!S.cur.ended));
+  render();
+}
+async function keepAwake(on){
+  try{
+    if(on&&'wakeLock' in navigator&&!wake){wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>wake=null)}
+    if(!on&&wake){await wake.release();wake=null}
+  }catch(x){}
+}
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&(listening||(S.cur&&!S.cur.ended))){keepAwake(true);if(listening){try{rec.start()}catch(x){}}}
+});
+function startSession(){
+  if(S.cur)S.past.push(Object.assign(S.cur,{ended:true}));
+  S.cur={id:uid(),entries:[],ended:false};
+  add('start');flash('Session started.');
+  if(!listening)listen(true);
+}
+function endSession(){
+  if(!S.cur||S.cur.ended)return;
+  add('end');S.cur.ended=true;save();flash('Session ended.');listen(false);
+}
+function download(s){
+  const d=startOf(s);
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([textOf(s)+'\n'],{type:'text/plain'}));
+  a.download='time-log-'+d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'.txt';
+  document.body.appendChild(a);a.click();a.remove();
+}
+async function copy(s){
+  try{await navigator.clipboard.writeText(textOf(s));flash('Copied.')}catch(x){flash('Copy failed.')}
+}
+function parseTime(val,base){
+  const m=/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(val||'');if(!m)return null;
+  const d=new Date(base);d.setHours(+m[1],+m[2],+(m[3]||0),0);return d.getTime();
+}
+function deleteSession(id){
+  if(!confirm('Delete this whole session? This can\'t be undone.'))return;
+  if(S.cur&&S.cur.id===id){if(!S.cur.ended&&listening)listen(false);S.cur=null}
+  else S.past=S.past.filter(p=>p.id!==id);
+  save();render();flash('Session deleted.');
+}
+$('startBtn').onclick=startSession;
+$('endBtn').onclick=endSession;
+$('micBtn').onclick=()=>listen(!listening);
+$('copyBtn').onclick=()=>S.cur&&copy(S.cur);
+$('dlBtn').onclick=()=>S.cur&&download(S.cur);
+$('delCur').onclick=()=>S.cur&&deleteSession(S.cur.id);
+$('addForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const v=$('atext').value.trim();if(!v)return;
+  if(!S.cur||S.cur.ended){flash('Start a session first.');return}
+  const tv=$('atime').value;
+  const t=tv?parseTime(tv,startOf(S.cur)):Date.now();
+  add('flag',cap(v),t);$('atext').value='';$('atime').value='';flash('Added.');
+});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button[data-a]');if(!b)return;
+  const a=b.dataset.a,s=b.dataset.s&&findSess(b.dataset.s);
+  if(a==='edit'){editing={sid:b.dataset.s,eid:b.dataset.e};render()}
+  else if(a==='cancel'){editing=null;render()}
+  else if(a==='save'&&s){
+    const li=b.closest('li'),e2=s.entries.find(x=>x.id===b.dataset.e);
+    if(e2){
+      const tx=li.querySelector('[data-f=text]').value.trim();
+      const nt=parseTime(li.querySelector('[data-f=time]').value,e2.t);
+      if(e2.kind==='flag'&&tx)e2.text=tx;
+      if(nt)e2.t=nt;
+    }
+    editing=null;save();render();flash('Saved.');
+  }
+  else if(a==='del'&&s){
+    if(!confirm('Delete this entry?'))return;
+    s.entries=s.entries.filter(x=>x.id!==b.dataset.e);save();render();
+  }
+  else if(a==='delsess')deleteSession(b.dataset.s);
+  else if(a==='copyp'&&s)copy(s);
+  else if(a==='dlp'&&s)download(s);
+});
+const tick=()=>{const d=new Date();$('clock').textContent=day(d)+' · '+hms(d)};
+tick();setInterval(tick,1000);
+render();
+}
+</script>
+</body>
+</html>
+  
