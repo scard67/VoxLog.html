@@ -164,12 +164,12 @@ if(SR){
 }
 function handle(txt,now){
   const low=txt.toLowerCase();
-  if(/\b(start|begin) (the |a )?(session|log|timer)\b/.test(low)){
+    if(/^(start|begin)\b/.test(low)){
     if(S.cur&&!S.cur.ended)flash('A session is already running.');else startSession();
     return;
   }
-  if(/\b(end|stop) (the )?(session|log|timer)\b/.test(low)){endSession();return}
-  const m=txt.match(/\b(flag|flagged|flags|flack)\b[\s,.:;!-]*(.*)$/i);
+    if(/^(stop|end)\b/.test(low)){endSession();return}
+    const m=txt.match(/^(log|logs|logged|lock|blog|flag)\b[\s,.:;!-]*(.*)$/i);
   if(m){
     if(!S.cur||S.cur.ended){flash('Start a session first — say "Start session".');return}
     const desc=m[2].replace(/^[\s,.:;-]+|[\s.]+$/g,'');
