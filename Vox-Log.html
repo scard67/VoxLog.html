@@ -128,7 +128,7 @@ function render(){
   $('endBtn').hidden=!open;
   $('micBtn').textContent=listening?'Pause listening':'Turn on listening';
   $('hdr').classList.toggle('on',listening);
-  $('stxt').textContent=listening?(open?'Listening — say "Flag…"':'Listening — say "Start session"'):(open?'Session running · not listening':'Not listening');
+  $('stxt').textContent=listening?(open?'Listening — say "Log…"':'Listening — say "Start"'):(open?'Session running · not listening':'Not listening');
   $('sessTitle').textContent=c?(open?'Current session — ':'Last session — ')+day(startOf(c)):'Current session';
   $('copyBtn').hidden=$('dlBtn').hidden=$('delCur').hidden=!c;
   $('log').innerHTML=c?entriesHTML(c):'<li class="empty" style="display:block">Tap Start session when ready.</li>';
